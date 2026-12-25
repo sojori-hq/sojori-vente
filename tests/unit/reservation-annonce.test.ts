@@ -41,11 +41,14 @@ describe('annonce de l’hôtel : la route du site', () => {
     const sans = corpsReservation(lireDemande(JSON.stringify(bon))!, { listingId: L }, detail, 'nommos', 'https://x.sojori.com')
     assert.equal('annonces' in sans || 'langue' in sans, false)
   })
-  it('409 `annonce_a_accepter` : les textes reviennent à la page ; aucun texte lisible : refus net', async () => {
+  it('409 `annonce_a_accepter` : les textes reviennent à la page ; une entrée hors forme : refus net, jamais une liste incomplète', async () => {
     const c = corpsReservation(lireDemande(JSON.stringify(bon))!, { listingId: L }, detail, 'site-555', 'https://x.sojori.com')
-    const r = await creer(c, 'https://api.test', reponse(409, { success: false, code: 'annonce_a_accepter', annonces: [montree, { code: 'vide', version: 'v1', texte: '' }] }))
+    const r = await creer(c, 'https://api.test', reponse(409, { success: false, code: 'annonce_a_accepter', annonces: [montree] }))
     assert.deepEqual(r, { ok: false, statut: 409, code: 'ANNONCE_A_ACCEPTER', annonces: [montree] })
-    assert.deepEqual(await creer(c, 'https://api.test', reponse(409, { success: false, code: 'annonce_a_accepter', annonces: [] })), { ok: false, statut: 502, code: 'autre' })
+    // Une annonce écartée (texte vide, code trop long, caractère de contrôle) ou aucune : « pas en ligne », pas un 409 sans fin.
+    for (const annonces of [[], [montree, { code: 'vide', version: 'v1', texte: '' }], [montree, { ...montree, code: 'c'.repeat(41) }], [montree, { ...montree, version: 'v\u0001' }]])
+      assert.deepEqual(await creer(c, 'https://api.test', reponse(409, { success: false, code: 'annonce_a_accepter', annonces })), { ok: false, statut: 409, code: 'ANNONCE_SANS_TEXTE' }, JSON.stringify(annonces))
+    assert.deepEqual(lireAnnonces(Array.from({ length: 11 }, () => montree)), [])
   })
   it('`annonce_sans_texte` : pas en ligne ; réglage illisible (503) : réessayer', async () => {
     const c = corpsReservation(lireDemande(JSON.stringify(bon))!, { listingId: L }, detail, 'site-555', 'https://x.sojori.com')

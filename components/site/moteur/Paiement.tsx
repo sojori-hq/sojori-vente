@@ -168,7 +168,7 @@ export function Paiement({
         <section className="moteur-annonce" aria-labelledby="moteur-annonce-titre">
           <h2 id="moteur-annonce-titre">{mm('annonceTitre', langue)}</h2>
           {annonces.map((a) => (
-            <p key={`${a.code}:${a.version}`} className="moteur-annonce__texte" lang={a.langue} style={{ whiteSpace: 'pre-line' }}>
+            <p key={`${a.code}:${a.version}`} className="moteur-annonce__texte" lang={a.langue} dir="auto" style={{ whiteSpace: 'pre-line' }}>
               {a.texte}
             </p>
           ))}

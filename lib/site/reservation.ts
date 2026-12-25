@@ -88,14 +88,17 @@ export function lireAccords(v: unknown): AnnonceAcceptee[] | null {
   return out
 }
 
-/** Les annonces rendues par srv-reservations : seules les entrées complètes ; le texte reste du texte (React l'échappe). */
+/**
+ * Les annonces rendues par srv-reservations, TOUTES ou aucune : une seule entrée hors forme (code trop long, caractère de
+ * contrôle, texte vide) ou plus de 10 donne `[]`, jamais une liste incomplète, que le serveur refuserait encore (409 sans
+ * fin ; relecture du Chef, 25/12/2026). Le texte reste du texte (React l'échappe).
+ */
 export function lireAnnonces(v: unknown): AnnonceAMontrer[] {
-  if (!Array.isArray(v)) return []
-  return v
-    .slice(0, ANNONCES_MAX)
-    .map((a) => (a ?? {}) as Record<string, unknown>)
-    .filter((o) => typeof o.code === 'string' && CODE_ANNONCE.test(o.code) && typeof o.version === 'string' && CODE_ANNONCE.test(o.version) && typeof o.texte === 'string' && o.texte.trim().length > 0)
-    .map((o) => ({ code: String(o.code), version: String(o.version), langue: typeof o.langue === 'string' ? o.langue.slice(0, 8) : 'fr', texte: String(o.texte).slice(0, TEXTE_ANNONCE_MAX) }))
+  if (!Array.isArray(v) || v.length > ANNONCES_MAX) return []
+  const lues = v.map((a) => (a ?? {}) as Record<string, unknown>)
+  const completes = lues.filter((o) => typeof o.code === 'string' && CODE_ANNONCE.test(o.code) && typeof o.version === 'string' && CODE_ANNONCE.test(o.version) && typeof o.texte === 'string' && o.texte.trim().length > 0)
+  if (completes.length !== lues.length) return []
+  return completes.map((o) => ({ code: String(o.code), version: String(o.version), langue: typeof o.langue === 'string' ? o.langue.slice(0, 8) : 'fr', texte: String(o.texte).slice(0, TEXTE_ANNONCE_MAX) }))
 }
 
 const texte = (v: unknown, max: number): string | null => (typeof v === 'string' && v.trim().length >= 1 && v.trim().length <= max ? v.trim() : null)
@@ -253,10 +256,10 @@ export async function creer(corps: ReturnType<typeof corpsReservation>, base: st
     return { ok: true, paymentUrl: j.data.paymentUrl, reservationNumber: j.data.reservationNumber }
   }
   const code = r.ok ? 'autre' : codeDit(j?.code)
-  // Annonce à accepter sans aucun texte lisible : la page n'aurait rien à montrer ; refus net plutôt qu'une case vide.
+  // Annonce à accepter sans liste entière et lisible : la page ne pourrait pas tout montrer ; refus net (pas en ligne).
   if (code === 'ANNONCE_A_ACCEPTER') {
     const annonces = lireAnnonces(j?.annonces)
-    return annonces.length ? { ok: false, statut: 409, code, annonces } : { ok: false, statut: 502, code: 'autre' }
+    return annonces.length ? { ok: false, statut: 409, code, annonces } : { ok: false, statut: 409, code: 'ANNONCE_SANS_TEXTE' }
   }
   const statut = code === 'MOTEUR_FERME' ? 403 : code === 'PRICING_UNAVAILABLE' ? 503 : code === 'autre' ? 502 : 409
   return { ok: false, statut, code }
