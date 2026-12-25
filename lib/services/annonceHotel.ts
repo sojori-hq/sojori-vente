@@ -26,14 +26,17 @@ export class AnnonceAAccepterError extends Error {
   }
 }
 
-/** Les annonces rendues : seules les entrées complètes ; le texte reste du texte (React l'échappe). */
+/**
+ * Les annonces rendues, TOUTES ou aucune : une seule entrée hors forme (code ou version trop longs, caractère de contrôle,
+ * texte vide) ou plus de 10 donne `[]`, jamais une liste incomplète que le serveur refuserait encore (409 sans fin ;
+ * relecture du Chef, 25/12/2026). Le texte reste du texte (React l'échappe).
+ */
 export function lireAnnonces(v: unknown): AnnonceAMontrer[] {
-  if (!Array.isArray(v)) return []
-  return v
-    .slice(0, ANNONCES_MAX)
-    .map((a) => (a ?? {}) as Record<string, unknown>)
-    .filter((o) => typeof o.code === 'string' && CODE.test(o.code) && typeof o.version === 'string' && CODE.test(o.version) && typeof o.texte === 'string' && o.texte.trim().length > 0)
-    .map((o) => ({ code: String(o.code), version: String(o.version), langue: typeof o.langue === 'string' ? o.langue.slice(0, 8) : 'fr', texte: String(o.texte).slice(0, TEXTE_MAX) }))
+  if (!Array.isArray(v) || v.length > ANNONCES_MAX) return []
+  const lues = v.map((a) => (a ?? {}) as Record<string, unknown>)
+  const completes = lues.filter((o) => typeof o.code === 'string' && CODE.test(o.code) && typeof o.version === 'string' && CODE.test(o.version) && typeof o.texte === 'string' && o.texte.trim().length > 0)
+  if (completes.length !== lues.length) return []
+  return completes.map((o) => ({ code: String(o.code), version: String(o.version), langue: typeof o.langue === 'string' ? o.langue.slice(0, 8) : 'fr', texte: String(o.texte).slice(0, TEXTE_MAX) }))
 }
 
 /**

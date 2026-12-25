@@ -16,7 +16,7 @@ describe('ancien tunnel : annonce de l’hôtel', () => {
     assert.deepEqual(avecAnnonce(corps, 'fr', [montree], true).annonces, [{ code: 'club', version: 'v2', accepte: true }])
   })
   it('409 `annonce_a_accepter` : une erreur qui porte les textes ; entrées incomplètes écartées', () => {
-    const e = erreurAnnonce(409, { code: 'annonce_a_accepter', annonces: [montree, { code: 'x', version: 'v1', texte: '  ' }, { code: 'y' }] })
+    const e = erreurAnnonce(409, { code: 'annonce_a_accepter', annonces: [montree] })
     assert.ok(e instanceof AnnonceAAccepterError)
     assert.deepEqual((e as AnnonceAAccepterError).annonces, [montree])
   })
@@ -32,7 +32,12 @@ describe('ancien tunnel : annonce de l’hôtel', () => {
   })
   it('lireAnnonces : borné, texte coupé, jamais une autre forme', () => {
     assert.deepEqual(lireAnnonces('non'), [])
-    assert.equal(lireAnnonces(Array.from({ length: 12 }, () => montree)).length, 10)
+    // Toutes ou aucune : jamais une liste incomplète (409 sans fin).
+    assert.deepEqual(lireAnnonces(Array.from({ length: 11 }, () => montree)), [])
+    for (const mauvaise of [{ code: 'x', version: 'v1', texte: '  ' }, { code: 'y' }, { ...montree, version: 'v\u0001' }])
+      assert.deepEqual(lireAnnonces([montree, mauvaise]), [], JSON.stringify(mauvaise))
+    const incomplete = erreurAnnonce(409, { code: 'annonce_a_accepter', annonces: [montree, { code: 'y' }] })
+    assert.ok(incomplete && !(incomplete instanceof AnnonceAAccepterError))
     assert.equal(lireAnnonces([{ ...montree, texte: 'a'.repeat(5000) }])[0]!.texte.length, 4000)
     assert.equal(lireAnnonces([{ ...montree, code: 'c'.repeat(41) }]).length, 0)
   })

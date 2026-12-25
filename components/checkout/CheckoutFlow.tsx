@@ -1171,7 +1171,7 @@ export default function CheckoutFlow({
                 <section aria-labelledby="annonce-hotel-titre" style={{ margin: '16px 0', padding: '16px 18px', border: '1px solid var(--b)', borderRadius: '12px' }}>
                   <h3 id="annonce-hotel-titre" style={{ margin: 0, fontSize: '15px', fontWeight: 700 }}>Information de l’hôtel</h3>
                   {annonces.map((a) => (
-                    <p key={`${a.code}:${a.version}`} lang={a.langue} style={{ margin: '8px 0 0', fontSize: '14px', lineHeight: 1.5, whiteSpace: 'pre-line' }}>
+                    <p key={`${a.code}:${a.version}`} lang={a.langue} dir="auto" style={{ margin: '8px 0 0', fontSize: '14px', lineHeight: 1.5, whiteSpace: 'pre-line' }}>
                       {a.texte}
                     </p>
                   ))}
