@@ -7,7 +7,7 @@
  * réservation en ligne pas encore ouverte) : pas de formulaire, la demande part par WhatsApp au numéro du client.
  */
 import { useEffect, useState, type FormEvent } from 'react'
-import { codeDit, hotePaiementOk } from '@/lib/site/reservation'
+import { type AnnonceAMontrer, codeDit, corpsPage, hotePaiementOk, lireAnnonces } from '@/lib/site/reservation'
 import { mm } from '@/lib/site/moteur-mots'
 import type { Langue } from '@/lib/site/types'
 
@@ -38,6 +38,9 @@ export function Paiement({
 }) {
   const [envoi, setEnvoi] = useState(false)
   const [erreur, setErreur] = useState<string | null>(null)
+  // L'annonce de l'hôtel (#5003) : montrée seulement si srv-reservations l'exige (409), puis renvoyée cochée, dans sa version.
+  const [annonces, setAnnonces] = useState<AnnonceAMontrer[]>([])
+  const [coche, setCoche] = useState(false)
   // Retour arrière depuis la page de paiement (page restaurée du cache) : le formulaire doit être de nouveau utilisable.
   useEffect(() => {
     const retourDeCache = (e: PageTransitionEvent) => {
@@ -72,22 +75,35 @@ export function Paiement({
       const r = await fetch(`/api/site-reservation/${encodeURIComponent(ligne.slug)}`, {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({
-          typeId,
-          checkIn: ligne.checkIn,
-          checkOut: ligne.checkOut,
-          adults: ligne.adults,
-          prenom: lire('prenom'),
-          nom: lire('nom'),
-          email: lire('email'),
-          telephone: lire('telephone'),
-          ...(lire('arrivee') ? { arrivee: lire('arrivee') } : {}),
-        }),
+        body: JSON.stringify(
+          corpsPage(
+            {
+              typeId,
+              checkIn: ligne.checkIn,
+              checkOut: ligne.checkOut,
+              adults: ligne.adults,
+              prenom: lire('prenom'),
+              nom: lire('nom'),
+              email: lire('email'),
+              telephone: lire('telephone'),
+              arrivee: lire('arrivee'),
+            },
+            langue,
+            annonces,
+            coche,
+          ),
+        ),
       })
-      const j = (await r.json().catch(() => null)) as { success?: boolean; paymentUrl?: string; code?: string } | null
+      const j = (await r.json().catch(() => null)) as { success?: boolean; paymentUrl?: string; code?: string; annonces?: unknown } | null
       if (r.ok && j?.success && hotePaiementOk(j.paymentUrl)) {
         window.location.assign(j.paymentUrl)
         return
+      }
+      // L'hôtel demande d'accepter son information (ou en a changé la version) : les textes s'affichent, la case est à cocher.
+      const montrer = j?.code === 'ANNONCE_A_ACCEPTER' ? lireAnnonces(j.annonces) : []
+      if (montrer.length) {
+        setAnnonces(montrer)
+        setCoche(false)
       }
       const cle = j?.code === 'VALIDATION' || j?.code === 'TROP_DE_DEMANDES' ? j.code : codeDit(j?.code)
       setErreur(mm(`erreur_${cle}` as 'erreur_autre', langue))
@@ -148,6 +164,20 @@ export function Paiement({
           </div>
         </div>
       </section>
+      {annonces.length > 0 && (
+        <section className="moteur-annonce" aria-labelledby="moteur-annonce-titre">
+          <h2 id="moteur-annonce-titre">{mm('annonceTitre', langue)}</h2>
+          {annonces.map((a) => (
+            <p key={`${a.code}:${a.version}`} className="moteur-annonce__texte" lang={a.langue} style={{ whiteSpace: 'pre-line' }}>
+              {a.texte}
+            </p>
+          ))}
+          <label className="moteur-annonce__case">
+            <input type="checkbox" name="annonceLue" required checked={coche} onChange={(e) => setCoche(e.currentTarget.checked)} />
+            <span>{mm('annonceAccepte', langue)}</span>
+          </label>
+        </section>
+      )}
       {erreur && (
         <p className="moteur-alerte" role="alert">
           {erreur}

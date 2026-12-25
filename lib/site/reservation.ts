@@ -59,6 +59,43 @@ export type Demande = {
   email: string
   telephone: string
   arrivee?: string
+  /** La langue de la page (fr, en, ar) : srv-reservations y choisit le texte de l'annonce de l'hôtel. */
+  langue?: 'fr' | 'en' | 'ar'
+  /** Les annonces de l'hôtel lues et acceptées par le voyageur (case cochée), chacune dans SA version. */
+  annonces?: AnnonceAcceptee[]
+}
+
+/** Un accord du voyageur : le code et la version tels que srv-reservations les a montrés (#5003). */
+export type AnnonceAcceptee = { code: string; version: string; accepte: true }
+/** Une annonce à montrer avant de réserver, telle que srv-reservations la rend (409 `annonce_a_accepter`). */
+export type AnnonceAMontrer = { code: string; version: string; langue: string; texte: string }
+
+/** Code et version : renvoyés tels quels à srv-reservations, qui les compare exactement (même borne que son schéma : 40). */
+const CODE_ANNONCE = /^[^\u0000-\u001f]{1,40}$/
+const ANNONCES_MAX = 10
+export const TEXTE_ANNONCE_MAX = 4000
+
+/** Les accords du navigateur : `accepte: true` seulement, code et version bornés ; hors forme = `null` (refus net). */
+export function lireAccords(v: unknown): AnnonceAcceptee[] | null {
+  if (v === undefined) return []
+  if (!Array.isArray(v) || v.length > ANNONCES_MAX) return null
+  const out: AnnonceAcceptee[] = []
+  for (const a of v) {
+    const o = (a ?? {}) as Record<string, unknown>
+    if (typeof o.code !== 'string' || !CODE_ANNONCE.test(o.code) || typeof o.version !== 'string' || !CODE_ANNONCE.test(o.version) || o.accepte !== true) return null
+    out.push({ code: o.code, version: o.version, accepte: true })
+  }
+  return out
+}
+
+/** Les annonces rendues par srv-reservations : seules les entrées complètes ; le texte reste du texte (React l'échappe). */
+export function lireAnnonces(v: unknown): AnnonceAMontrer[] {
+  if (!Array.isArray(v)) return []
+  return v
+    .slice(0, ANNONCES_MAX)
+    .map((a) => (a ?? {}) as Record<string, unknown>)
+    .filter((o) => typeof o.code === 'string' && CODE_ANNONCE.test(o.code) && typeof o.version === 'string' && CODE_ANNONCE.test(o.version) && typeof o.texte === 'string' && o.texte.trim().length > 0)
+    .map((o) => ({ code: String(o.code), version: String(o.version), langue: typeof o.langue === 'string' ? o.langue.slice(0, 8) : 'fr', texte: String(o.texte).slice(0, TEXTE_ANNONCE_MAX) }))
 }
 
 const texte = (v: unknown, max: number): string | null => (typeof v === 'string' && v.trim().length >= 1 && v.trim().length <= max ? v.trim() : null)
@@ -87,7 +124,22 @@ export function lireDemande(brut: string): Demande | null {
   if (!Number.isInteger(adults) || adults < 1 || adults > 20) return null
   const arrivee = o.arrivee === undefined || o.arrivee === '' ? undefined : texte(o.arrivee, 5)
   if (arrivee !== undefined && (arrivee === null || !HEURE.test(arrivee))) return null
-  return { typeId, checkIn, checkOut, adults, prenom, nom, email, telephone, ...(arrivee ? { arrivee } : {}) }
+  if (o.langue !== undefined && o.langue !== 'fr' && o.langue !== 'en' && o.langue !== 'ar') return null
+  const annonces = lireAccords(o.annonces)
+  if (!annonces) return null
+  return {
+    typeId,
+    checkIn,
+    checkOut,
+    adults,
+    prenom,
+    nom,
+    email,
+    telephone,
+    ...(arrivee ? { arrivee } : {}),
+    ...(o.langue ? { langue: o.langue as 'fr' | 'en' | 'ar' } : {}),
+    ...(annonces.length ? { annonces } : {}),
+  }
 }
 
 export type Detail = { baseNights: number; basePrice: number; weekendNights: number; weekendPrice: number; subtotal: number; serviceFee: number; tax: number; total: number }
@@ -106,6 +158,9 @@ export function corpsReservation(d: Demande, ids: { listingId: string; roomTypeI
     source: 'direct-booking',
     bookingChannel: 'directBooking' as const,
     marqueBlanche: { siteSlug: slug },
+    // L'annonce de l'hôtel (#5003) : la langue pour son texte ; les accords seulement après l'avoir montrée (case cochée).
+    ...(d.langue ? { langue: d.langue } : {}),
+    ...(d.annonces?.length ? { annonces: d.annonces } : {}),
   }
 }
 
@@ -113,9 +168,11 @@ export function corpsReservation(d: Demande, ids: { listingId: string; roomTypeI
  * Les refus que la page sait dire. Les codes de srv-reservations sont ramenés à quelques messages :
  *  - prix : PRICE_CHANGED, NIGHTS_WITHOUT_PRICE → `PRIX_CHANGE` (rechargez, le prix a changé) ;
  *  - dates : DATES_NOT_AVAILABLE, LISTING_UNAVAILABLE, RESERVATION_ALREADY_EXISTS, INDISPONIBLE → `INDISPONIBLE` ;
- *  - une demande déjà en attente de paiement : UNPAID_RESERVATION_EXISTS ; vente fermée : MOTEUR_FERME ; prix indisponible : PRICING_UNAVAILABLE.
+ *  - une demande déjà en attente de paiement : UNPAID_RESERVATION_EXISTS ; vente fermée : MOTEUR_FERME ; prix indisponible : PRICING_UNAVAILABLE ;
+ *  - l'annonce de l'hôtel (#5003) : `annonce_a_accepter` → `ANNONCE_A_ACCEPTER` (les textes sont rendus avec), `annonce_sans_texte` →
+ *    `ANNONCE_SANS_TEXTE` (pas en ligne, contacter l'hôtel), `annonce_reglage_illisible` (503) → `PRICING_UNAVAILABLE` (réessayer).
  */
-export const ERREURS = ['MOTEUR_FERME', 'UNPAID_RESERVATION_EXISTS', 'PRIX_CHANGE', 'INDISPONIBLE', 'PRICING_UNAVAILABLE'] as const
+export const ERREURS = ['MOTEUR_FERME', 'UNPAID_RESERVATION_EXISTS', 'PRIX_CHANGE', 'INDISPONIBLE', 'PRICING_UNAVAILABLE', 'ANNONCE_A_ACCEPTER', 'ANNONCE_SANS_TEXTE'] as const
 export type CodeErreur = (typeof ERREURS)[number] | 'VALIDATION' | 'TROP_DE_DEMANDES' | 'autre'
 const RAMENE: Record<string, CodeErreur> = {
   PRICE_CHANGED: 'PRIX_CHANGE',
@@ -123,10 +180,41 @@ const RAMENE: Record<string, CodeErreur> = {
   DATES_NOT_AVAILABLE: 'INDISPONIBLE',
   LISTING_UNAVAILABLE: 'INDISPONIBLE',
   RESERVATION_ALREADY_EXISTS: 'INDISPONIBLE',
+  annonce_a_accepter: 'ANNONCE_A_ACCEPTER',
+  annonce_sans_texte: 'ANNONCE_SANS_TEXTE',
+  annonce_reglage_illisible: 'PRICING_UNAVAILABLE',
 }
 export function codeDit(c: unknown): CodeErreur {
   const v = typeof c === 'string' ? (RAMENE[c] ?? c) : ''
   return (ERREURS as readonly string[]).includes(v) ? (v as CodeErreur) : 'autre'
+}
+
+/** Les accords à renvoyer pour les annonces montrées : chacune dans sa version, case cochée. Rien de montré : aucun accord. */
+export const accordsDe = (montrees: ReadonlyArray<AnnonceAMontrer>): AnnonceAcceptee[] => montrees.map((a) => ({ code: a.code, version: a.version, accepte: true }))
+
+/**
+ * Le corps que la page envoie à sa route. `langue` part toujours (texte de l'annonce dans la langue du voyageur) ; les accords
+ * seulement si des annonces ont été montrées ET la case cochée. Sans annonce due, le corps d'avant, plus `langue`.
+ */
+export function corpsPage(
+  c: { typeId: string; checkIn: string; checkOut: string; adults: number; prenom: string; nom: string; email: string; telephone: string; arrivee?: string },
+  langue: 'fr' | 'en' | 'ar',
+  montrees: ReadonlyArray<AnnonceAMontrer>,
+  coche: boolean,
+) {
+  return {
+    typeId: c.typeId,
+    checkIn: c.checkIn,
+    checkOut: c.checkOut,
+    adults: c.adults,
+    prenom: c.prenom,
+    nom: c.nom,
+    email: c.email,
+    telephone: c.telephone,
+    ...(c.arrivee ? { arrivee: c.arrivee } : {}),
+    langue,
+    ...(montrees.length && coche ? { annonces: accordsDe(montrees) } : {}),
+  }
 }
 
 /** Hôtes où mène un lien de paiement : nos pages (sojori.com et sous-domaines) et la passerelle de la banque (cmi.co.ma). Jamais un autre hôte. */
@@ -142,7 +230,7 @@ export function hotePaiementOk(u: unknown): u is string {
   }
 }
 
-export type Resultat = { ok: true; paymentUrl: string; reservationNumber: string } | { ok: false; statut: number; code: CodeErreur }
+export type Resultat = { ok: true; paymentUrl: string; reservationNumber: string } | { ok: false; statut: number; code: CodeErreur; annonces?: AnnonceAMontrer[] }
 
 /** Un lien de paiement n'est suivi que s'il est en https ET sur un hôte attendu (`hotePaiementOk`). */
 export const lienOuvrable = hotePaiementOk
@@ -160,11 +248,16 @@ export async function creer(corps: ReturnType<typeof corpsReservation>, base: st
   } catch {
     return { ok: false, statut: 502, code: 'autre' }
   }
-  const j = (await r.json().catch(() => null)) as { success?: boolean; code?: string; data?: { paymentUrl?: unknown; reservationNumber?: unknown } } | null
+  const j = (await r.json().catch(() => null)) as { success?: boolean; code?: string; annonces?: unknown; data?: { paymentUrl?: unknown; reservationNumber?: unknown } } | null
   if (r.ok && j?.success && lienOuvrable(j.data?.paymentUrl) && typeof j.data?.reservationNumber === 'string') {
     return { ok: true, paymentUrl: j.data.paymentUrl, reservationNumber: j.data.reservationNumber }
   }
   const code = r.ok ? 'autre' : codeDit(j?.code)
+  // Annonce à accepter sans aucun texte lisible : la page n'aurait rien à montrer ; refus net plutôt qu'une case vide.
+  if (code === 'ANNONCE_A_ACCEPTER') {
+    const annonces = lireAnnonces(j?.annonces)
+    return annonces.length ? { ok: false, statut: 409, code, annonces } : { ok: false, statut: 502, code: 'autre' }
+  }
   const statut = code === 'MOTEUR_FERME' ? 403 : code === 'PRICING_UNAVAILABLE' ? 503 : code === 'autre' ? 502 : 409
   return { ok: false, statut, code }
 }
@@ -202,6 +295,6 @@ export async function traiter(e: { slug: string; brut: string; ip: string; hote:
   const type = await d.type(e.slug, demande.typeId, sejour, e.ip)
   if (!type || type.etat !== 'libre' || !type.devis?.detail) return { statut: 409, corps: { success: false, code: 'INDISPONIBLE' } }
   const r = await d.creer(corpsReservation(demande, ids, type.devis.detail, e.slug, `https://${hote}`))
-  if (!r.ok) return { statut: r.statut, corps: { success: false, code: r.code } }
+  if (!r.ok) return { statut: r.statut, corps: { success: false, code: r.code, ...(r.annonces ? { annonces: r.annonces } : {}) } }
   return { statut: 200, corps: { success: true, paymentUrl: r.paymentUrl, reservationNumber: r.reservationNumber } }
 }

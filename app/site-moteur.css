@@ -366,6 +366,25 @@
 .site-pm .moteur-champs__large {
   grid-column: span 2;
 }
+/* L'annonce de l'hôtel (#5003) : le texte de l'hôtel, puis la case à cocher. */
+.site-pm .moteur-annonce {
+  padding: 16px 18px;
+  border: 1px solid var(--accent);
+  border-radius: var(--arrondi);
+  background: color-mix(in srgb, var(--accent) 6%, transparent);
+}
+.site-pm .moteur-annonce__texte {
+  margin: 8px 0 0;
+  font-size: 14px;
+  line-height: 1.5;
+}
+.site-pm .moteur-annonce__case {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  margin-top: 14px;
+  font-weight: 600;
+}
 .site-pm .moteur-paiement__mode {
   display: flex;
   gap: 14px;
