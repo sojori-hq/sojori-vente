@@ -11,6 +11,7 @@ import { useListing } from '@/lib/hooks/useListings';
 import { PAYMENT_MODE } from '@/lib/config/payment';
 import { createPaymentIntent, confirmPayment } from '@/lib/services/paymentService';
 import { createGuestReservationWithNapsRedirect, getGuestReservationByNumber, UnpaidReservationExistsError } from '@/lib/services/napsRedirectService';
+import { AnnonceAAccepterError, type AnnonceAMontrer, avecAnnonce } from '@/lib/services/annonceHotel';
 import {
   formatCardNumber,
   validateCardNumber,
@@ -218,6 +219,9 @@ export default function CheckoutFlow({
     paymentLink?: string | null
   } | null>(null);
   const [error, setError] = useState<string | null>(null);
+  // L'annonce de l'hôtel (sojori-production#5003) : montrée seulement si srv-reservations l'exige (409), puis renvoyée cochée.
+  const [annonces, setAnnonces] = useState<AnnonceAMontrer[]>([]);
+  const [annonceCochee, setAnnonceCochee] = useState(false);
   const [priceChanged, setPriceChanged] = useState(false);
   const [newPrice, setNewPrice] = useState<number | null>(null);
   const [showPriceWarning, setShowPriceWarning] = useState(false);
@@ -248,7 +252,9 @@ export default function CheckoutFlow({
     const apiMethod = mapUiPaymentToApi(uiMethod);
     const tenantSlug = typeof window !== 'undefined' ? getTenantSlug() : null;
     const isPmDirectSite = Boolean(tenantSlug);
-    return {
+    // La langue de la page : le texte de l'annonce de l'hôtel revient dans cette langue.
+    const langue = (typeof document !== 'undefined' && document.documentElement.lang) || 'fr';
+    return avecAnnonce({
       listingId,
       checkIn: dateRange.checkIn.toISOString().split('T')[0],
       checkOut: dateRange.checkOut.toISOString().split('T')[0],
@@ -298,7 +304,7 @@ export default function CheckoutFlow({
         method: apiMethod,
         payMode: uiMethod === 'card' || uiMethod === 'transfer' ? payMode : 'full',
       },
-    };
+    }, langue, annonces, annonceCochee);
   };
 
   // NAPS redirect (default): reservation + lien NAPS, saisie carte sur page NAPS.
@@ -482,6 +488,13 @@ export default function CheckoutFlow({
         await handleDeferredReservation();
       }
     } catch (err) {
+      // L'hôtel demande d'accepter son information (ou en a changé la version) : les textes s'affichent, la case est à cocher.
+      if (err instanceof AnnonceAAccepterError) {
+        setAnnonces(err.annonces);
+        setAnnonceCochee(false);
+        setError(err.message);
+        return;
+      }
       logger.error('Reservation failed:', err);
       setError(err instanceof Error ? err.message : 'Une erreur est survenue');
     } finally {
@@ -1154,8 +1167,23 @@ export default function CheckoutFlow({
                 </div>
               )}
 
+              {annonces.length > 0 && (
+                <section aria-labelledby="annonce-hotel-titre" style={{ margin: '16px 0', padding: '16px 18px', border: '1px solid var(--b)', borderRadius: '12px' }}>
+                  <h3 id="annonce-hotel-titre" style={{ margin: 0, fontSize: '15px', fontWeight: 700 }}>Information de l’hôtel</h3>
+                  {annonces.map((a) => (
+                    <p key={`${a.code}:${a.version}`} lang={a.langue} style={{ margin: '8px 0 0', fontSize: '14px', lineHeight: 1.5, whiteSpace: 'pre-line' }}>
+                      {a.texte}
+                    </p>
+                  ))}
+                  <label style={{ display: 'flex', gap: '10px', alignItems: 'center', marginTop: '14px', fontWeight: 600 }}>
+                    <input type="checkbox" checked={annonceCochee} onChange={(e) => setAnnonceCochee(e.currentTarget.checked)} />
+                    <span>J’ai lu et j’accepte</span>
+                  </label>
+                </section>
+              )}
+
               <div className={styles.nav}>
-                <button className={`${styles.btn} ${styles.next}`} onClick={handlePayment} disabled={processing} style={{ width: '100%' }}>
+                <button className={`${styles.btn} ${styles.next}`} onClick={handlePayment} disabled={processing || (annonces.length > 0 && !annonceCochee)} style={{ width: '100%' }}>
                   {processing
                     ? 'Traitement en cours…'
                     : paymentMethod === 'card' && PAYMENT_MODE !== 'api'

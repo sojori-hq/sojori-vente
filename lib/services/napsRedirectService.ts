@@ -5,6 +5,7 @@
 
 import type { PriceBreakdown } from '@/components/DateRangePicker'
 import { getSiteBaseUrl } from '@/lib/config/payment'
+import { type AnnonceAcceptee, erreurAnnonce } from '@/lib/services/annonceHotel'
 
 const API_BASE_URL = process.env.NEXT_PUBLIC_API_BASE_URL || 'https://dev.sojori.com'
 
@@ -33,6 +34,10 @@ export interface GuestReservationPayload {
   source?: string
   channelName?: string
   bookingChannel?: 'sojori' | 'directBooking' | 'whatsapp' | 'marketplace'
+  /** La langue du voyageur, pour le texte de l'annonce de l'hôtel (sojori-production#5003). */
+  langue?: string
+  /** Les annonces de l'hôtel lues et acceptées (case cochée), chacune dans sa version. */
+  annonces?: AnnonceAcceptee[]
 }
 
 export class UnpaidReservationExistsError extends Error {
@@ -84,6 +89,9 @@ export async function createGuestReservationWithNapsRedirect(
         result.error,
       )
     }
+    // L'annonce de l'hôtel : à accepter (les textes viennent avec), impossible en ligne, ou à réessayer.
+    const annonce = erreurAnnonce(response.status, result)
+    if (annonce) throw annonce
     const message =
       result.errors?.[0]?.message ||
       result.error ||
