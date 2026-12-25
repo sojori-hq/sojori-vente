@@ -80,6 +80,10 @@ const M = {
   erreur_TROP_DE_DEMANDES: { fr: 'Trop de demandes. Réessayez dans une minute.', en: 'Too many requests. Try again in a minute.', ar: 'طلبات كثيرة. أعد المحاولة بعد دقيقة.' },
   erreur_INDISPONIBLE: { fr: 'Ces dates ne sont plus disponibles.', en: 'These dates are no longer available.', ar: 'هذه التواريخ لم تعد متاحة.' },
   erreur_VALIDATION: { fr: 'Vérifiez vos coordonnées (e-mail et téléphone valides).', en: 'Please check your details (valid email and phone).', ar: 'تحقق من بياناتك (بريد إلكتروني وهاتف صالحان).' },
+  erreur_ANNONCE_A_ACCEPTER: { fr: 'Avant de réserver, lisez l’information de l’hôtel ci-dessous, cochez la case, puis confirmez.', en: 'Before booking, read the hotel’s information below, tick the box, then confirm.', ar: 'قبل الحجز، اقرأ معلومة الفندق أدناه، ضع علامة في الخانة، ثم أكّد.' },
+  erreur_ANNONCE_SANS_TEXTE: { fr: 'Cette réservation ne peut pas se faire en ligne. Écrivez-nous sur WhatsApp.', en: 'This booking cannot be made online. Write to us on WhatsApp.', ar: 'لا يمكن إجراء هذا الحجز عبر الإنترنت. راسلنا عبر واتساب.' },
+  annonceTitre: { fr: 'Information de l’hôtel', en: 'Information from the hotel', ar: 'معلومة من الفندق' },
+  annonceAccepte: { fr: 'J’ai lu et j’accepte', en: 'I have read and I accept', ar: 'قرأت وأوافق' },
   erreur_autre: { fr: 'Le paiement n’a pas pu démarrer. Réessayez dans un instant ou écrivez-nous sur WhatsApp.', en: 'Payment could not start. Try again shortly or write to us on WhatsApp.', ar: 'تعذر بدء الدفع. أعد المحاولة بعد قليل أو راسلنا عبر واتساب.' },
   envoyerDemande: { fr: 'Envoyer ma demande sur WhatsApp', en: 'Send my request on WhatsApp', ar: 'إرسال طلبي عبر واتساب' },
   fermeNote: {
