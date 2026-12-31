@@ -9,6 +9,7 @@
 import { cache } from 'react'
 import { getRemoteApiBaseUrl } from '@/lib/config/apiBase'
 import { lireLogements } from './api'
+import { choisirPlan, lirePlans, type PlanSite } from './plans'
 import type { Logement } from './types'
 
 /** Un séjour demandé, déjà validé. */
@@ -59,11 +60,15 @@ export type TypeChambre = {
   /** Absent tant que les dates ne sont pas données. */
   etat?: Etat
   devis?: Devis
+  /** Les plans tarifaires vendus pour ce séjour ; absent = l'hôtel a un prix unique. `devis` est alors celui du plan montré. */
+  plans?: PlanSite[]
+  /** Le plan demandé dans l'adresse, seulement s'il est encore en vente. */
+  plan?: PlanSite
   /** Le texte de l'erreur quand srv-listing refuse le séjour (séjour minimal, par exemple). */
   motif?: string
 }
 
-/** Plafonds contre l'amplification : un visiteur anonyme choisit les dates, chaque type évalué coûte 2 appels à srv-listing. */
+/** Plafonds contre l'amplification : un visiteur anonyme choisit les dates, chaque type évalué coûte 3 appels à srv-listing. */
 const MAX_TYPES_EVALUES = 12
 const HORIZON_JOURS = 540
 const EVALUATIONS_PAR_MINUTE = 60
@@ -157,13 +162,24 @@ function nuitBloquee(bloquees: unknown, sejour: Sejour): boolean {
   return bloquees.some((j) => typeof j === 'string' && j >= sejour.arrivee && j < sejour.depart)
 }
 
+/** Le devis d'un plan, dans la forme du prix unique. */
+export const devisDuPlan = (p: PlanSite, nuits: number): Devis => ({
+  nuits,
+  sousTotal: p.prix.subtotal,
+  taxesEtFrais: p.prix.serviceFee + p.prix.tax,
+  total: p.prix.total,
+  devise: 'MAD',
+  parNuit: Math.round(p.prix.subtotal / nuits),
+  detail: p.prix,
+})
+
 /** Disponibilité et prix d'UN type pour un séjour. Jamais d'exception : un échec devient `etat: 'erreur'`. */
-export async function evaluerType(slug: string, id: string, sejour: Sejour, maxVoyageurs?: number): Promise<Pick<TypeChambre, 'etat' | 'devis' | 'motif'>> {
+export async function evaluerType(slug: string, id: string, sejour: Sejour, maxVoyageurs?: number, planDemande?: string): Promise<Pick<TypeChambre, 'etat' | 'devis' | 'motif' | 'plans' | 'plan'>> {
   const ids = decomposerId(id)
   if (!ids) return { etat: 'erreur' }
   if (maxVoyageurs !== undefined && maxVoyageurs > 0 && sejour.voyageurs > maxVoyageurs) return { etat: 'capacite' }
   const unite = ids.roomTypeId ? { roomTypeId: ids.roomTypeId } : {}
-  const [dispo, prix] = await Promise.all([
+  const [dispo, prix, lusPlans] = await Promise.all([
     // Fenêtre alignée sur le mois de l'arrivée : tous les visiteurs de ce mois partagent la même lecture (cache), quelles que
     // soient leurs dates exactes ; `nuitBloquee` ne regarde ensuite que les nuits du séjour.
     lire(`${encodeURIComponent(ids.listingId)}/availability`, slug, { ...fenetreDispo(sejour.arrivee), ...unite }),
@@ -173,12 +189,23 @@ export async function evaluerType(slug: string, id: string, sejour: Sejour, maxV
       guests: String(sejour.voyageurs),
       ...unite,
     }),
+    // Un plan se vend par type de chambre : sans type dans l'identifiant, le prix unique reste.
+    ids.roomTypeId
+      ? lire(`${encodeURIComponent(ids.listingId)}/plans`, slug, { checkIn: sejour.arrivee, checkOut: sejour.depart, ...unite })
+      : Promise.resolve({ statut: 404, corps: null }),
   ])
   if (dispo.statut === 404 || prix.statut === 404) return { etat: 'erreur' }
   if (prix.statut === 400) return { etat: 'duree', motif: typeof prix.corps?.error === 'string' ? prix.corps.error : undefined }
   if (!dispo.corps?.success || !prix.corps?.success || !prix.corps.data) return { etat: 'erreur' }
   // La disponibilité d'abord : un séjour bloqué n'a pas à montrer de prix.
   if (nuitBloquee(dispo.corps.data?.blockedDates, sejour)) return { etat: 'indisponible' }
+  const lecture = lirePlans(lusPlans.statut, lusPlans.corps, sejour.nuits)
+  if (lecture.etat === 'illisible') return { etat: 'erreur' }
+  if (lecture.etat === 'plans') {
+    const { choisi, montre } = choisirPlan(lecture.plans, planDemande)
+    if (!montre) return { etat: 'indisponible' }
+    return { etat: 'libre', plans: lecture.plans, ...(choisi ? { plan: choisi } : {}), devis: devisDuPlan(montre, sejour.nuits) }
+  }
   const d = prix.corps.data
   const sousTotal = nombre(d.subtotal)
   const total = nombre(d.total)
@@ -249,14 +276,14 @@ export const lireTypes = cache(async (slug: string, sejour: Sejour | null, visit
 })
 
 /** Un type précis de CE PM (404 propre sinon) avec le devis du séjour demandé. */
-export async function lireType(slug: string, id: string, sejour: Sejour | null, visiteur = ''): Promise<TypeChambre | null> {
+export async function lireType(slug: string, id: string, sejour: Sejour | null, visiteur = '', planDemande?: string): Promise<TypeChambre | null> {
   const logements = await lireLogements(slug)
   const l = logements.find((x) => x.id === id)
   if (!l) return null
   const base = enType(l)
   if (!sejour) return base
   if (!autoriserEvaluations(visiteur || 'anonyme', 1)) return { ...base, etat: 'erreur' }
-  return { ...base, ...(await evaluerType(slug, id, sejour, base.voyageurs)) }
+  return { ...base, ...(await evaluerType(slug, id, sejour, base.voyageurs, planDemande)) }
 }
 
 /** Un jour du calendrier d'un type : libre ou non, prix de la nuit, séjour minimum. */

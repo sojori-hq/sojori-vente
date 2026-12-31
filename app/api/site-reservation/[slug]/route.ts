@@ -27,7 +27,7 @@ export async function POST(req: NextRequest, ctx: Contexte) {
       limite: parMinute,
       sejour: lireSejour,
       ids: decomposerId,
-      type: (s, id, sejour, ip) => lireType(s, id, sejour, ip),
+      type: (s, id, sejour, ip, planId) => lireType(s, id, sejour, ip, planId),
       creer: (corps) => creer(corps, getRemoteApiBaseUrl()),
     },
   )

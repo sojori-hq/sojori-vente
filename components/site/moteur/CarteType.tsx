@@ -60,7 +60,10 @@ export function CarteType({
           {libre && type.devis ? (
             <>
               <p className="moteur-carte__duree">{type.devis.nuits > 1 ? mm('pourNuits', langue, { n: type.devis.nuits }) : mm('pourUneNuit', langue)}</p>
-              <p className="moteur-carte__total">{formaterPrix(type.devis.total, type.devis.devise, langue)}</p>
+              <p className="moteur-carte__total">
+                {(type.plans?.length ?? 0) > 1 && <small>{mm('aPartirDe', langue)} </small>}
+                {formaterPrix(type.devis.total, type.devis.devise, langue)}
+              </p>
               <p className="moteur-carte__detail">
                 {mm('parNuitMoyen', langue, { p: formaterPrix(type.devis.parNuit, type.devis.devise, langue) })}
                 {type.devis.taxesEtFrais > 0 && (

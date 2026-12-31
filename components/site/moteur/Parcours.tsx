@@ -26,7 +26,7 @@ import { FormulaireSejour } from './FormulaireSejour'
 import { Paiement } from './Paiement'
 import { Recapitulatif } from './Recapitulatif'
 
-type Valeurs = { checkIn?: string; checkOut?: string; adults?: string }
+type Valeurs = { checkIn?: string; checkOut?: string; adults?: string; plan?: string }
 
 /**
  * `demo` : brouillon du site (rien d'écrit nulle part). `ferme` : site publié, réservation en ligne pas encore ouverte (WhatsApp).
@@ -60,6 +60,7 @@ export async function Parcours({
   const sejour = lireSejour(valeurs)
   const visiteur = ((await headers()).get('x-forwarded-for') ?? '').split(',')[0].trim()
   const qs = sejour ? `?checkIn=${sejour.arrivee}&checkOut=${sejour.depart}&adults=${sejour.voyageurs}` : ''
+  const planDemande = typeof valeurs.plan === 'string' && /^[a-f0-9]{24}$/i.test(valeurs.plan) ? valeurs.plan : undefined
   const [id, etape, ...reste] = sousChemin.split('/').filter(Boolean)
   if (reste.length > 0 || (etape !== undefined && etape !== 'paiement' && etape !== 'confirmation')) notFound()
 
@@ -94,7 +95,7 @@ export async function Parcours({
   }
 
   // ─── /reserver/<id>… : un type de CE PM, sinon 404 ───
-  const [type, villa, jours] = await Promise.all([lireType(slug, id, sejour, visiteur), lireVilla(slug, id), etape ? Promise.resolve([]) : lireCalendrier(slug, id)])
+  const [type, villa, jours] = await Promise.all([lireType(slug, id, sejour, visiteur, planDemande), lireVilla(slug, id), etape ? Promise.resolve([]) : lireCalendrier(slug, id)])
   if (!type || !villa) notFound()
 
   if (!etape) return <FicheType site={site} base={base} langue={langue} type={type} villa={villa} sejour={sejour} valeurs={valeurs} jours={jours} />
@@ -116,12 +117,25 @@ export async function Parcours({
       </section>
     )
   }
+  // L'hôtel vend par tarif et celui de l'adresse n'est plus en vente (ou absent) : on le dit, on ne prend pas un autre prix.
+  if (type.plans && !type.plan) {
+    return (
+      <section className="section moteur-entete">
+        <h1>{type.nom}</h1>
+        <p className="moteur-alerte">{mm('tarifPerdu', langue)}</p>
+        <a className="bouton" href={fiche}>
+          {mm('tarifsTitre', langue)}
+        </a>
+      </section>
+    )
+  }
+  const qsPlan = type.plan ? `${qs}&plan=${type.plan.id}` : qs
   const accueil = l('')
   const accueilTitre = t(site.spec.pages[0]?.titre, langue, defaut) || nomSite
   const recap = <Recapitulatif type={type} sejour={sejour} langue={langue} />
 
   if (etape === 'paiement') {
-    const message = `${nomSite} — ${type.nom}\n${mm('arrivee', langue)} : ${sejour.arrivee}\n${mm('depart', langue)} : ${sejour.depart}\n${mm('voyageurs', langue)} : ${sejour.voyageurs}\n${mm('total', langue)} : ${formaterPrix(type.devis.total, type.devis.devise, langue)}`
+    const message = `${nomSite} — ${type.nom}\n${mm('arrivee', langue)} : ${sejour.arrivee}\n${mm('depart', langue)} : ${sejour.depart}\n${mm('voyageurs', langue)} : ${sejour.voyageurs}${type.plan ? `\n${mm('tarif', langue)} : ${type.plan.nom}` : ''}\n${mm('total', langue)} : ${formaterPrix(type.devis.total, type.devis.devise, langue)}`
     return (
       <section className="section moteur-etape">
         <nav className="villa__ariane" aria-label="Fil d’ariane">
@@ -138,10 +152,10 @@ export async function Parcours({
             mode={mode}
             typeId={type.id}
             total={formaterPrix(type.devis.total, type.devis.devise, langue)}
-            suite={l(`${CHEMIN_RESERVER}/${type.id}/confirmation${qs}`)}
-            retour={fiche}
+            suite={l(`${CHEMIN_RESERVER}/${type.id}/confirmation${qsPlan}`)}
+            retour={type.plan ? l(`${CHEMIN_RESERVER}/${type.id}${qsPlan}`) : fiche}
             lienWhatsapp={whatsapp ? `https://wa.me/${whatsapp}?text=${encodeURIComponent(message)}` : null}
-            ligne={mode === 'ligne' ? { slug, checkIn: sejour.arrivee, checkOut: sejour.depart, adults: sejour.voyageurs } : undefined}
+            ligne={mode === 'ligne' ? { slug, checkIn: sejour.arrivee, checkOut: sejour.depart, adults: sejour.voyageurs, ...(type.plan ? { plan: { id: type.plan.id, empreinte: type.plan.empreinte } } : {}) } : undefined}
           />
           {recap}
         </div>
