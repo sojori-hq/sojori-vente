@@ -13,6 +13,7 @@ import { lireVilla } from '@/lib/site/logement'
 import { choisirMode } from '@/lib/site/reservation'
 import { lireCalendrier, lireSejour, lireType, lireTypes, formaterPrix } from '@/lib/site/moteur'
 import { mm } from '@/lib/site/moteur-mots'
+import { totalSejour } from '@/lib/site/plans'
 import type { SurchargeMoteur } from '@/lib/site/moteur-theme'
 import { lien } from '@/lib/site/route'
 import { mot, t } from '@/lib/site/texte'
@@ -135,7 +136,7 @@ export async function Parcours({
   const recap = <Recapitulatif type={type} sejour={sejour} langue={langue} />
 
   if (etape === 'paiement') {
-    const message = `${nomSite} — ${type.nom}\n${mm('arrivee', langue)} : ${sejour.arrivee}\n${mm('depart', langue)} : ${sejour.depart}\n${mm('voyageurs', langue)} : ${sejour.voyageurs}${type.plan ? `\n${mm('tarif', langue)} : ${type.plan.nom}` : ''}\n${mm('total', langue)} : ${formaterPrix(type.devis.total, type.devis.devise, langue)}`
+    const message = `${nomSite} — ${type.nom}\n${mm('arrivee', langue)} : ${sejour.arrivee}\n${mm('depart', langue)} : ${sejour.depart}\n${mm('voyageurs', langue)} : ${sejour.voyageurs}${type.plan ? `\n${mm('tarif', langue)} : ${type.plan.nom}` : ''}\n${mm('total', langue)} : ${formaterPrix(totalSejour(type.devis.total, type.devis.taxeSejour), type.devis.devise, langue)}`
     return (
       <section className="section moteur-etape">
         <nav className="villa__ariane" aria-label="Fil d’ariane">

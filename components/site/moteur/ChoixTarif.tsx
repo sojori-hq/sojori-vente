@@ -4,18 +4,21 @@
  */
 import { formaterPrix } from '@/lib/site/moteur'
 import { mm, phrasesPlan } from '@/lib/site/moteur-mots'
-import type { PlanSite } from '@/lib/site/plans'
+import { totalSejour, type PlanSite, type TaxeSejour } from '@/lib/site/plans'
 import type { Langue } from '@/lib/site/types'
 
 export function ChoixTarif({
   plans,
   choisi,
+  taxe,
   langue,
   annulationLogement,
   lienPlan,
 }: {
   plans: PlanSite[]
   choisi: string
+  /** La même pour tous les tarifs : chaque ligne montre le total du séjour, comme le détail dessous. */
+  taxe?: TaxeSejour
   langue: Langue
   /** Les conditions du logement, pour un tarif sans règle à lui. */
   annulationLogement: string[]
@@ -32,7 +35,7 @@ export function ChoixTarif({
               <a className="moteur-tarif" href={lienPlan(p.id)} aria-current={p.id === choisi ? 'true' : undefined}>
                 <span className="moteur-tarif__tete">
                   <strong>{p.nom}</strong>
-                  <b>{formaterPrix(p.prix.total, 'MAD', langue)}</b>
+                  <b>{formaterPrix(totalSejour(p.prix.total, taxe), 'MAD', langue)}</b>
                 </span>
                 {p.description && <span className="moteur-tarif__note">{p.description}</span>}
                 {conditions.map((c) => (

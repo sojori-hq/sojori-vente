@@ -75,3 +75,16 @@ export function choisirPlan(plans: PlanSite[], demande?: string): { choisi?: Pla
   const choisi = demande ? plans.find((p) => p.id === demande) : undefined
   return { ...(choisi ? { choisi } : {}), montre: choisi ?? [...plans].sort((a, b) => a.prix.total - b.prix.total)[0] }
 }
+
+/** La taxe de séjour de l'hôtel : en plus de ce que la carte paie (`montant` null : réglée, montant inconnu), ou comprise dans le prix. */
+export type TaxeSejour = { statut: 'sur_place'; montant: number | null } | { statut: 'comprise' }
+
+export function lireTaxe(brut: unknown): TaxeSejour | undefined {
+  const t = brut as { statut?: unknown; montantMad?: unknown } | null | undefined
+  if (t?.statut === 'comprise') return { statut: 'comprise' }
+  if (t?.statut !== 'sur_place') return undefined
+  return { statut: 'sur_place', montant: nombreOk(t.montantMad) && t.montantMad > 0 ? t.montantMad : null }
+}
+
+/** Ce que le séjour coûte en tout : payé en ligne + taxe de séjour réglée à l'hôtel. */
+export const totalSejour = (paye: number, taxe: TaxeSejour | undefined): number => paye + (taxe?.statut === 'sur_place' ? (taxe.montant ?? 0) : 0)

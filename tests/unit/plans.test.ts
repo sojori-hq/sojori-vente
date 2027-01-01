@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
-import { choisirPlan, lirePlans, type PlanSite } from '../../lib/site/plans.ts'
+import { choisirPlan, lirePlans, lireTaxe, totalSejour, type PlanSite } from '../../lib/site/plans.ts'
 import { encoreGratuite, phrasesPlan } from '../../lib/site/moteur-mots.ts'
 
 const prix = (total: number) => ({ baseNights: 1, basePrice: 700, weekendNights: 1, weekendPrice: 700, subtotal: 1400, serviceFee: 140, tax: 42, total })
@@ -38,5 +38,12 @@ describe('plans tarifaires du site', () => {
     assert.match(dites[1], /630 MAD/)
     assert.deepEqual(phrasesPlan(a, 'fr', p, apres), ['En cas d’annulation, 630 MAD sont retenus, hors taxes et frais.'])
     assert.deepEqual(phrasesPlan({ ...a, gratuiteJusqua: null, totale: true }, 'fr', p), ['Ce séjour n’est pas remboursable.'])
+  })
+  it('taxe de séjour : ajoutée au total quand elle se règle à l’hôtel, jamais inventée', () => {
+    const t = lireTaxe({ statut: 'sur_place', montantMad: 104 })
+    assert.equal(totalSejour(1424, t), 1528)
+    assert.equal(totalSejour(1424, lireTaxe({ statut: 'comprise' })), 1424)
+    assert.equal(totalSejour(1424, lireTaxe({ statut: 'sur_place', montantMad: null })), 1424)
+    for (const v of [undefined, null, {}, 'x']) assert.equal(lireTaxe(v), undefined)
   })
 })

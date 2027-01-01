@@ -9,7 +9,7 @@
 import { cache } from 'react'
 import { getRemoteApiBaseUrl } from '@/lib/config/apiBase'
 import { lireLogements } from './api'
-import { choisirPlan, lirePlans, type PlanSite } from './plans'
+import { choisirPlan, lirePlans, lireTaxe, type PlanSite, type TaxeSejour } from './plans'
 import type { Logement } from './types'
 
 /** Un séjour demandé, déjà validé. */
@@ -22,9 +22,12 @@ export type Devis = {
   nuits: number
   /** Le séjour hors taxes et frais. */
   sousTotal: number
-  /** Taxes et frais (service + taxe de séjour), tels que srv-listing les calcule. */
+  /** Taxes et frais du site (service et taxe), tels que srv-listing les calcule. La taxe de séjour de l'hôtel est à part. */
   taxesEtFrais: number
+  /** Ce que la carte paie. */
   total: number
+  /** La taxe de séjour de l'hôtel : réglée sur place (en plus de `total`) ou comprise. */
+  taxeSejour?: TaxeSejour
   devise: string
   /** Prix moyen d'une nuit (sous-total / nuits). */
   parNuit: number
@@ -199,12 +202,13 @@ export async function evaluerType(slug: string, id: string, sejour: Sejour, maxV
   if (!dispo.corps?.success || !prix.corps?.success || !prix.corps.data) return { etat: 'erreur' }
   // La disponibilité d'abord : un séjour bloqué n'a pas à montrer de prix.
   if (nuitBloquee(dispo.corps.data?.blockedDates, sejour)) return { etat: 'indisponible' }
+  const taxeSejour = lireTaxe(prix.corps.data.taxeSejour)
   const lecture = lirePlans(lusPlans.statut, lusPlans.corps, sejour.nuits)
   if (lecture.etat === 'illisible') return { etat: 'erreur' }
   if (lecture.etat === 'plans') {
     const { choisi, montre } = choisirPlan(lecture.plans, planDemande)
     if (!montre) return { etat: 'indisponible' }
-    return { etat: 'libre', plans: lecture.plans, ...(choisi ? { plan: choisi } : {}), devis: devisDuPlan(montre, sejour.nuits) }
+    return { etat: 'libre', plans: lecture.plans, ...(choisi ? { plan: choisi } : {}), devis: { ...devisDuPlan(montre, sejour.nuits), ...(taxeSejour ? { taxeSejour } : {}) } }
   }
   const d = prix.corps.data
   const sousTotal = nombre(d.subtotal)
@@ -222,6 +226,7 @@ export async function evaluerType(slug: string, id: string, sejour: Sejour, maxV
       sousTotal,
       taxesEtFrais: (frais ?? 0) + (taxe ?? 0),
       total,
+      ...(taxeSejour ? { taxeSejour } : {}),
       devise: typeof d.currency === 'string' ? d.currency : 'MAD',
       parNuit: Math.round(sousTotal / sejour.nuits),
       detail: {

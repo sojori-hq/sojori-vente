@@ -2,6 +2,7 @@
 import { formaterPrix, type Sejour, type TypeChambre } from '@/lib/site/moteur'
 import { mm, phrasesPlan } from '@/lib/site/moteur-mots'
 import type { Langue } from '@/lib/site/types'
+import { LignesPrix } from './LignesPrix'
 
 function jour(iso: string, langue: Langue): string {
   const d = new Date(`${iso}T12:00:00Z`)
@@ -49,22 +50,7 @@ export function Recapitulatif({ type, sejour, langue, photo = true }: { type: Ty
         ))}
         {devis && (
           <dl className="moteur-recap__prix">
-            <div>
-              <dt>
-                {mm('sejour', langue)} · {devis.nuits} {mm(devis.nuits > 1 ? 'nuits' : 'nuit', langue)}
-              </dt>
-              <dd>{formaterPrix(devis.sousTotal, devis.devise, langue)}</dd>
-            </div>
-            {devis.taxesEtFrais > 0 && (
-              <div>
-                <dt>{mm('taxesFrais', langue)}</dt>
-                <dd>{formaterPrix(devis.taxesEtFrais, devis.devise, langue)}</dd>
-              </div>
-            )}
-            <div className="moteur-recap__total">
-              <dt>{mm('total', langue)}</dt>
-              <dd>{formaterPrix(devis.total, devis.devise, langue)}</dd>
-            </div>
+            <LignesPrix devis={devis} langue={langue} classeTotal="moteur-recap__total" />
           </dl>
         )}
       </div>

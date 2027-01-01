@@ -15,6 +15,7 @@ import type { Villa } from '@/lib/site/logement'
 import { Calendrier, type JourCal } from './Calendrier'
 import { ChoixTarif } from './ChoixTarif'
 import { FormulaireSejour } from './FormulaireSejour'
+import { LignesPrix } from './LignesPrix'
 
 export function FicheType({
   site,
@@ -145,25 +146,10 @@ export function FicheType({
           {sejour && type.etat === 'libre' && devis ? (
             <div className="moteur-devis__prix">
               {type.plans && plan && (
-                <ChoixTarif plans={type.plans} choisi={plan.id} langue={langue} annulationLogement={annulation} lienPlan={(id) => `${fiche}${qs}&plan=${id}`} />
+                <ChoixTarif plans={type.plans} choisi={plan.id} taxe={devis.taxeSejour} langue={langue} annulationLogement={annulation} lienPlan={(id) => `${fiche}${qs}&plan=${id}`} />
               )}
               <dl>
-                <div>
-                  <dt>
-                    {mm('sejour', langue)} · {devis.nuits} {mm(devis.nuits > 1 ? 'nuits' : 'nuit', langue)}
-                  </dt>
-                  <dd>{formaterPrix(devis.sousTotal, devis.devise, langue)}</dd>
-                </div>
-                {devis.taxesEtFrais > 0 && (
-                  <div>
-                    <dt>{mm('taxesFrais', langue)}</dt>
-                    <dd>{formaterPrix(devis.taxesEtFrais, devis.devise, langue)}</dd>
-                  </div>
-                )}
-                <div className="moteur-devis__total">
-                  <dt>{mm('total', langue)}</dt>
-                  <dd>{formaterPrix(devis.total, devis.devise, langue)}</dd>
-                </div>
+                <LignesPrix devis={devis} langue={langue} classeTotal="moteur-devis__total" />
               </dl>
               <a className="bouton moteur-devis__suite" href={l(`${CHEMIN_RESERVER}/${type.id}/paiement${qsPlan}`)}>
                 {mm('continuer', langue)}
