@@ -34,7 +34,7 @@ export function Paiement({
   retour: string
   lienWhatsapp: string | null
   /** Mode `ligne` : de quoi créer la réservation (le serveur relit le prix, jamais envoyé d'ici). */
-  ligne?: { slug: string; checkIn: string; checkOut: string; adults: number }
+  ligne?: { slug: string; checkIn: string; checkOut: string; adults: number; plan?: { id: string; empreinte: string } }
 }) {
   const [envoi, setEnvoi] = useState(false)
   const [erreur, setErreur] = useState<string | null>(null)
@@ -77,6 +77,7 @@ export function Paiement({
           checkIn: ligne.checkIn,
           checkOut: ligne.checkOut,
           adults: ligne.adults,
+          ...(ligne.plan ? { plan: ligne.plan } : {}),
           prenom: lire('prenom'),
           nom: lire('nom'),
           email: lire('email'),

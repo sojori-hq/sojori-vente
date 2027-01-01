@@ -220,6 +220,26 @@ describe('route : toute la décision (traiter), lectures et création injectées
     assert.equal((await traiter(entree('x'.repeat(5000)), deps)).statut, 413)
     assert.equal(appels.length, 0)
   })
+  it('hôtel qui vend par tarif : le tarif choisi, au devis montré ; sinon 409 PRIX_CHANGE et rien n’est créé', async () => {
+    const plan = { id: 'ef'.repeat(12), empreinte: 'a'.repeat(64) }
+    const vendu = { etat: 'libre', devis: { detail }, plans: [plan], plan }
+    const avec = (p: unknown) => entree(JSON.stringify({ ...bon, plan: p }))
+    const ok = base({ type: async (_s, _i, _j, _ip, id) => ({ ...vendu, plan: id === plan.id ? plan : undefined }) })
+    assert.equal((await traiter(avec(plan), ok.deps)).statut, 200)
+    const corps = JSON.parse(ok.appels[0])
+    assert.deepEqual([corps.planTarifaireId, corps.empreinteTarif], [plan.id, plan.empreinte])
+    for (const [demande, type] of [
+      [entree(), vendu],
+      [avec(plan), { ...vendu, plan: undefined }],
+      [avec(plan), { ...vendu, plan: { ...plan, empreinte: 'b'.repeat(64) } }],
+      [avec(plan), libre],
+    ] as const) {
+      const { deps, appels } = base({ type: async () => type as never })
+      const r = await traiter(demande, deps)
+      assert.deepEqual([r.statut, r.corps.code, appels.length], [409, 'PRIX_CHANGE', 0])
+    }
+    assert.equal((await traiter(avec({ id: 'x' }), base().deps)).statut, 400)
+  })
   it('refus de srv-reservations : code dit, statut cohérent, jamais de détail technique', async () => {
     const { deps } = base({ creer: async () => ({ ok: false, statut: 403, code: 'MOTEUR_FERME' }) })
     assert.deepEqual(await traiter(entree(), deps), { statut: 403, corps: { success: false, code: 'MOTEUR_FERME' } })

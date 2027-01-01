@@ -18,7 +18,7 @@ import { mot, t } from '@/lib/site/texte'
  */
 type Props = {
   params: Promise<{ slug: string; chemin?: string[] }>
-  searchParams: Promise<{ checkIn?: string; checkOut?: string; adults?: string }>
+  searchParams: Promise<{ checkIn?: string; checkOut?: string; adults?: string; plan?: string }>
 }
 
 async function charger(props: Props) {

@@ -526,3 +526,41 @@
 .site-pm[data-moteur][data-encre][data-style] .entete__reserver:not(:hover) {
   color: var(--encre-bouton);
 }
+
+/* Choix du tarif (fiche d'un type) */
+.site-pm .moteur-tarifs h3 {
+  margin: 0 0 8px;
+  font-size: 16px;
+}
+.site-pm .moteur-tarifs ul {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.site-pm .moteur-tarif {
+  display: grid;
+  gap: 4px;
+  padding: 12px 14px;
+  border: 1px solid color-mix(in srgb, var(--texte) 18%, transparent);
+  color: var(--texte);
+  text-decoration: none;
+}
+.site-pm .moteur-tarif[aria-current='true'] {
+  border-color: var(--texte);
+  box-shadow: inset 0 0 0 1px var(--texte);
+}
+.site-pm .moteur-tarif__tete {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  font-size: 15px;
+}
+.site-pm .moteur-tarif__note {
+  color: color-mix(in srgb, var(--texte) 68%, transparent);
+  font-size: 13px;
+}
+.site-pm .moteur-recap__note {
+  margin: 6px 0 0;
+}

@@ -1,4 +1,5 @@
 /** Les mots fixes du moteur de réservation du site d'un PM (FR, EN, AR). Ceux du PM sont dans sa fiche. */
+import type { AnnulationPlan } from './plans'
 import type { Langue } from './types'
 
 const M = {
@@ -57,6 +58,18 @@ const M = {
   annulationGratuite: { fr: 'Annulation gratuite jusqu’à {n} jour(s) avant l’arrivée.', en: 'Free cancellation up to {n} day(s) before arrival.', ar: 'إلغاء مجاني حتى {n} يوم قبل الوصول.' },
   annulationApres: { fr: 'Ensuite, {v} % du séjour est retenu.', en: 'After that, {v}% of the stay is charged.', ar: 'بعد ذلك، يُحتجز {v}٪ من قيمة الإقامة.' },
   nonRemboursable: { fr: 'Ce séjour n’est pas remboursable.', en: 'This stay is non-refundable.', ar: 'هذه الإقامة غير قابلة للاسترداد.' },
+  taxeSejour: { fr: 'Taxe de séjour', en: 'City tax', ar: 'ضريبة الإقامة' },
+  taxeComprise: { fr: 'comprise', en: 'included', ar: 'مشمولة' },
+  taxeEnPlus: { fr: 'en plus, à l’hôtel', en: 'extra, at the hotel', ar: 'إضافية، في الفندق' },
+  aPayerEnLigne: { fr: 'À payer en ligne', en: 'To pay online', ar: 'يُدفع عبر الإنترنت' },
+  aPayerHotel: { fr: 'À régler à l’hôtel (taxe de séjour)', en: 'To pay at the hotel (city tax)', ar: 'يُدفع في الفندق (ضريبة الإقامة)' },
+  tarifsTitre: { fr: 'Choisissez votre tarif', en: 'Choose your rate', ar: 'اختر السعر المناسب' },
+  tarif: { fr: 'Tarif', en: 'Rate', ar: 'السعر' },
+  tarifPerdu: { fr: 'Ce tarif n’est plus proposé pour ces dates. Choisissez-en un autre.', en: 'This rate is no longer offered for these dates. Please choose another one.', ar: 'لم يعد هذا السعر متاحًا لهذه التواريخ. اختر سعرًا آخر.' },
+  gratuiteJusqua: { fr: 'Annulation gratuite jusqu’au {d}.', en: 'Free cancellation until {d}.', ar: 'إلغاء مجاني حتى {d}.' },
+  ensuiteRetenu: { fr: 'Ensuite, {p} sont retenus, hors taxes et frais.', en: 'After that, {p} is charged, excluding taxes and fees.', ar: 'بعد ذلك، يُحتجز {p} دون الضرائب والرسوم.' },
+  ensuiteTotal: { fr: 'Ensuite, le séjour n’est pas remboursé.', en: 'After that, the stay is not refunded.', ar: 'بعد ذلك، لا تُسترد قيمة الإقامة.' },
+  annulationRetenu: { fr: 'En cas d’annulation, {p} sont retenus, hors taxes et frais.', en: 'If you cancel, {p} is charged, excluding taxes and fees.', ar: 'عند الإلغاء، يُحتجز {p} دون الضرائب والرسوم.' },
   // Paiement
   paiementTitre: { fr: 'Vos coordonnées et le paiement', en: 'Your details and payment', ar: 'بياناتك والدفع' },
   coordonnees: { fr: 'Vos coordonnées', en: 'Your details', ar: 'بياناتك' },
@@ -141,4 +154,17 @@ export function phrasesAnnulation(paliers: Array<{ from: number; to: number; val
   const phrases = [mm('annulationGratuite', langue, { n: gratuit.from })]
   if (retenu) phrases.push(mm('annulationApres', langue, { v: retenu.value }))
   return phrases
+}
+
+/** L'annulation est-elle encore gratuite à cet instant ? */
+export const encoreGratuite = (a: AnnulationPlan, maintenant = Date.now()): boolean => a.gratuiteJusqua !== null && Date.parse(a.gratuiteJusqua) > maintenant
+
+/** Les conditions d'annulation d'un plan tarifaire, à l'heure de l'hôtel. */
+export function phrasesPlan(a: AnnulationPlan, langue: Langue, prix: (n: number) => string, maintenant = Date.now()): string[] {
+  if (!encoreGratuite(a, maintenant)) {
+    if (a.totale) return [mm('nonRemboursable', langue)]
+    return a.retenue > 0 ? [mm('annulationRetenu', langue, { p: prix(a.retenue) })] : []
+  }
+  const d = new Intl.DateTimeFormat(langue === 'ar' ? 'ar-MA' : langue === 'en' ? 'en-GB' : 'fr-FR', { day: 'numeric', month: 'long', year: 'numeric', hour: '2-digit', minute: '2-digit', timeZone: a.fuseau }).format(new Date(a.gratuiteJusqua as string))
+  return [mm('gratuiteJusqua', langue, { d }), ...(a.totale ? [mm('ensuiteTotal', langue)] : a.retenue > 0 ? [mm('ensuiteRetenu', langue, { p: prix(a.retenue) })] : [])]
 }

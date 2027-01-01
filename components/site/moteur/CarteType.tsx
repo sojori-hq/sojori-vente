@@ -4,6 +4,7 @@
  */
 import { formaterPrix, type TypeChambre } from '@/lib/site/moteur'
 import { mm, nb } from '@/lib/site/moteur-mots'
+import { totalSejour } from '@/lib/site/plans'
 import type { Langue } from '@/lib/site/types'
 
 const MOTIF = { indisponible: 'indisponible', capacite: 'capacite', duree: 'duree', prix: 'prix', erreur: 'erreur' } as const
@@ -60,7 +61,10 @@ export function CarteType({
           {libre && type.devis ? (
             <>
               <p className="moteur-carte__duree">{type.devis.nuits > 1 ? mm('pourNuits', langue, { n: type.devis.nuits }) : mm('pourUneNuit', langue)}</p>
-              <p className="moteur-carte__total">{formaterPrix(type.devis.total, type.devis.devise, langue)}</p>
+              <p className="moteur-carte__total">
+                {(type.plans?.length ?? 0) > 1 && <small>{mm('aPartirDe', langue)} </small>}
+                {formaterPrix(totalSejour(type.devis.total, type.devis.taxeSejour), type.devis.devise, langue)}
+              </p>
               <p className="moteur-carte__detail">
                 {mm('parNuitMoyen', langue, { p: formaterPrix(type.devis.parNuit, type.devis.devise, langue) })}
                 {type.devis.taxesEtFrais > 0 && (

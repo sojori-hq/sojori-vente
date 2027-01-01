@@ -59,6 +59,8 @@ export type Demande = {
   email: string
   telephone: string
   arrivee?: string
+  /** Le plan tarifaire choisi et la signature du devis montré (prix et conditions) : jamais un montant. */
+  plan?: { id: string; empreinte: string }
 }
 
 const texte = (v: unknown, max: number): string | null => (typeof v === 'string' && v.trim().length >= 1 && v.trim().length <= max ? v.trim() : null)
@@ -87,7 +89,15 @@ export function lireDemande(brut: string): Demande | null {
   if (!Number.isInteger(adults) || adults < 1 || adults > 20) return null
   const arrivee = o.arrivee === undefined || o.arrivee === '' ? undefined : texte(o.arrivee, 5)
   if (arrivee !== undefined && (arrivee === null || !HEURE.test(arrivee))) return null
-  return { typeId, checkIn, checkOut, adults, prenom, nom, email, telephone, ...(arrivee ? { arrivee } : {}) }
+  let plan: Demande['plan']
+  if (o.plan !== undefined) {
+    const p = o.plan as { id?: unknown; empreinte?: unknown } | null
+    const id = texte(p?.id, 24)
+    const empreinte = texte(p?.empreinte, 64)
+    if (!id || !/^[a-f0-9]{24}$/i.test(id) || !empreinte || !/^[a-f0-9]{64}$/i.test(empreinte)) return null
+    plan = { id, empreinte }
+  }
+  return { typeId, checkIn, checkOut, adults, prenom, nom, email, telephone, ...(arrivee ? { arrivee } : {}), ...(plan ? { plan } : {}) }
 }
 
 export type Detail = { baseNights: number; basePrice: number; weekendNights: number; weekendPrice: number; subtotal: number; serviceFee: number; tax: number; total: number }
@@ -97,6 +107,7 @@ export function corpsReservation(d: Demande, ids: { listingId: string; roomTypeI
   return {
     listingId: ids.listingId,
     ...(ids.roomTypeId ? { roomTypeId: ids.roomTypeId } : {}),
+    ...(d.plan ? { planTarifaireId: d.plan.id, empreinteTarif: d.plan.empreinte } : {}),
     checkIn: d.checkIn,
     checkOut: d.checkOut,
     guests: { adults: d.adults, children: 0, infants: 0 },
@@ -111,7 +122,7 @@ export function corpsReservation(d: Demande, ids: { listingId: string; roomTypeI
 
 /**
  * Les refus que la page sait dire. Les codes de srv-reservations sont ramenés à quelques messages :
- *  - prix : PRICE_CHANGED, NIGHTS_WITHOUT_PRICE → `PRIX_CHANGE` (rechargez, le prix a changé) ;
+ *  - prix : PRICE_CHANGED, NIGHTS_WITHOUT_PRICE, PLAN_INDISPONIBLE → `PRIX_CHANGE` (rechargez, le prix a changé) ;
  *  - dates : DATES_NOT_AVAILABLE, LISTING_UNAVAILABLE, RESERVATION_ALREADY_EXISTS, INDISPONIBLE → `INDISPONIBLE` ;
  *  - une demande déjà en attente de paiement : UNPAID_RESERVATION_EXISTS ; vente fermée : MOTEUR_FERME ; prix indisponible : PRICING_UNAVAILABLE.
  */
@@ -120,6 +131,7 @@ export type CodeErreur = (typeof ERREURS)[number] | 'VALIDATION' | 'TROP_DE_DEMA
 const RAMENE: Record<string, CodeErreur> = {
   PRICE_CHANGED: 'PRIX_CHANGE',
   NIGHTS_WITHOUT_PRICE: 'PRIX_CHANGE',
+  PLAN_INDISPONIBLE: 'PRIX_CHANGE',
   DATES_NOT_AVAILABLE: 'INDISPONIBLE',
   LISTING_UNAVAILABLE: 'INDISPONIBLE',
   RESERVATION_ALREADY_EXISTS: 'INDISPONIBLE',
@@ -181,7 +193,7 @@ export type Deps = {
   limite: (ip: string) => boolean
   sejour: (q: { checkIn?: string; checkOut?: string; adults?: string }) => Sejour | null
   ids: (id: string) => { listingId: string; roomTypeId?: string } | null
-  type: (slug: string, id: string, sejour: Sejour, ip: string) => Promise<{ etat?: string; devis?: { detail?: Detail } } | null>
+  type: (slug: string, id: string, sejour: Sejour, ip: string, planId?: string) => Promise<{ etat?: string; devis?: { detail?: Detail }; plans?: unknown[]; plan?: { id: string; empreinte: string } } | null>
   creer: (corps: ReturnType<typeof corpsReservation>) => Promise<Resultat>
 }
 export type Reponse = { statut: number; corps: Record<string, unknown> }
@@ -199,8 +211,13 @@ export async function traiter(e: { slug: string; brut: string; ip: string; hote:
   const hote = e.hote.trim().toLowerCase()
   if (!demande || !sejour || !ids || !/^[a-z0-9.-]{3,100}$/.test(hote)) return { statut: 400, corps: { success: false, code: 'VALIDATION' } }
   // Le type est un type de CE PM, libre pour ces dates, avec son devis relu à l'instant.
-  const type = await d.type(e.slug, demande.typeId, sejour, e.ip)
+  const type = await d.type(e.slug, demande.typeId, sejour, e.ip, demande.plan?.id)
   if (!type || type.etat !== 'libre' || !type.devis?.detail) return { statut: 409, corps: { success: false, code: 'INDISPONIBLE' } }
+  // Un hôtel qui vend par tarif : le tarif choisi doit être encore en vente, au prix et aux conditions montrés. Et l'inverse : un tarif
+  // demandé là où il n'y en a plus n'est jamais remplacé en silence par le prix unique.
+  if (type.plans || demande.plan) {
+    if (!demande.plan || !type.plan || type.plan.empreinte !== demande.plan.empreinte) return { statut: 409, corps: { success: false, code: 'PRIX_CHANGE' } }
+  }
   const r = await d.creer(corpsReservation(demande, ids, type.devis.detail, e.slug, `https://${hote}`))
   if (!r.ok) return { statut: r.statut, corps: { success: false, code: r.code } }
   return { statut: 200, corps: { success: true, paymentUrl: r.paymentUrl, reservationNumber: r.reservationNumber } }

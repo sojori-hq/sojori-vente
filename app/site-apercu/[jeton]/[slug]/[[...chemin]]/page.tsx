@@ -19,7 +19,7 @@ import { lireCible } from '@/lib/site/route'
  */
 type Props = {
   params: Promise<{ jeton: string; slug: string; chemin?: string[] }>
-  searchParams: Promise<{ checkIn?: string; checkOut?: string; adults?: string }>
+  searchParams: Promise<{ checkIn?: string; checkOut?: string; adults?: string; plan?: string }>
 }
 
 export async function generateMetadata(props: Props): Promise<Metadata> {

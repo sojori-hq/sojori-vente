@@ -7,12 +7,15 @@ import { CarteVilla } from '@/components/site/CarteVilla'
 import { CHEMIN_RESERVER } from '@/components/site/Chrome'
 import { aujourdhui, formaterPrix, type Sejour, type TypeChambre } from '@/lib/site/moteur'
 import { mm, phrasesAnnulation } from '@/lib/site/moteur-mots'
+import { choisirPlan } from '@/lib/site/plans'
 import { lien } from '@/lib/site/route'
 import { mot, t } from '@/lib/site/texte'
 import type { Langue, SitePublic } from '@/lib/site/types'
 import type { Villa } from '@/lib/site/logement'
 import { Calendrier, type JourCal } from './Calendrier'
+import { ChoixTarif } from './ChoixTarif'
 import { FormulaireSejour } from './FormulaireSejour'
+import { LignesPrix } from './LignesPrix'
 
 export function FicheType({
   site,
@@ -30,7 +33,7 @@ export function FicheType({
   type: TypeChambre
   villa: Villa
   sejour: Sejour | null
-  valeurs: { checkIn?: string; checkOut?: string; adults?: string }
+  valeurs: { checkIn?: string; checkOut?: string; adults?: string; plan?: string }
   /** Le calendrier du type (jour par jour) : absent, la fiche garde ses champs de dates. */
   jours?: JourCal[]
 }) {
@@ -50,6 +53,10 @@ export function FicheType({
   const message = `${nomSite} — ${type.nom}${sejour ? `\n${mm('arrivee', langue)} : ${sejour.arrivee}\n${mm('depart', langue)} : ${sejour.depart}\n${mm('voyageurs', langue)} : ${sejour.voyageurs}` : ''}`
   const lienWhatsapp = whatsapp ? `https://wa.me/${whatsapp}?text=${encodeURIComponent(message)}` : null
   const devis = type.devis
+  // Avec des tarifs, « Continuer » porte celui qui est montré : le choisi, sinon le moins cher.
+  const plan = type.plans ? choisirPlan(type.plans, type.plan?.id).montre : undefined
+  const qsPlan = plan ? `${qs}&plan=${plan.id}` : qs
+  const annulation = phrasesAnnulation(villa.annulation, langue)
   return (
     <article className="section villa moteur-fiche">
       <nav className="villa__ariane" aria-label="Fil d’ariane">
@@ -88,10 +95,11 @@ export function FicheType({
               </ul>
             </section>
           )}
-          {phrasesAnnulation(villa.annulation, langue).length > 0 && (
+          {/* Avec des tarifs, chacun porte ses conditions : deux règles sur la même page se contrediraient. */}
+          {!plan && annulation.length > 0 && (
             <section>
               <h2>{mm('annulationTitre', langue)}</h2>
-              {phrasesAnnulation(villa.annulation, langue).map((p) => (
+              {annulation.map((p) => (
                 <p key={p}>{p}</p>
               ))}
             </section>
@@ -137,25 +145,13 @@ export function FicheType({
           )}
           {sejour && type.etat === 'libre' && devis ? (
             <div className="moteur-devis__prix">
+              {type.plans && plan && (
+                <ChoixTarif plans={type.plans} choisi={plan.id} taxe={devis.taxeSejour} langue={langue} annulationLogement={annulation} lienPlan={(id) => `${fiche}${qs}&plan=${id}`} />
+              )}
               <dl>
-                <div>
-                  <dt>
-                    {mm('sejour', langue)} · {devis.nuits} {mm(devis.nuits > 1 ? 'nuits' : 'nuit', langue)}
-                  </dt>
-                  <dd>{formaterPrix(devis.sousTotal, devis.devise, langue)}</dd>
-                </div>
-                {devis.taxesEtFrais > 0 && (
-                  <div>
-                    <dt>{mm('taxesFrais', langue)}</dt>
-                    <dd>{formaterPrix(devis.taxesEtFrais, devis.devise, langue)}</dd>
-                  </div>
-                )}
-                <div className="moteur-devis__total">
-                  <dt>{mm('total', langue)}</dt>
-                  <dd>{formaterPrix(devis.total, devis.devise, langue)}</dd>
-                </div>
+                <LignesPrix devis={devis} langue={langue} classeTotal="moteur-devis__total" />
               </dl>
-              <a className="bouton moteur-devis__suite" href={l(`${CHEMIN_RESERVER}/${type.id}/paiement${qs}`)}>
+              <a className="bouton moteur-devis__suite" href={l(`${CHEMIN_RESERVER}/${type.id}/paiement${qsPlan}`)}>
                 {mm('continuer', langue)}
               </a>
               <p className="villa__note">{mm('prixConfirme', langue)}</p>
